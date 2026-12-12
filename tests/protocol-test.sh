@@ -135,6 +135,21 @@ try:
     assert stat.S_IMODE(os.stat(status_path).st_mode) == 0o600
     assert open(os.environ["SYMLINK_VICTIM"], encoding="utf-8").read() == '{"protected":true}\n'
     assert os.path.islink(os.path.join(state_dir, "status.json.tmp"))
+    # A notification is a barrier: earlier snapshots have already been handled.
+    original_stat = os.stat(status_path)
+    unchanged = {**pushed["status"], "updatedAt": 10, "diagnostics": {"scannedMessages": 15}}
+    send({"type": "snapshot", "status": unchanged})
+    send({"type": "snapshot", "status": {**unchanged, "notification": {"eventId": 10}}})
+    assert json.loads(subscriber_file.readline())["status"]["notification"]["eventId"] == 10
+    assert os.path.samestat(original_stat, os.stat(status_path))
+    assert os.stat(status_path).st_mtime_ns == original_stat.st_mtime_ns
+    assert json.loads(subprocess.check_output([helper, "status"]))["updatedAt"] == 10
+    changed = {**unchanged, "accounts": [{"accountId": "test"}], "notification": {"eventId": 11}}
+    send({"type": "snapshot", "status": changed})
+    assert json.loads(subscriber_file.readline())["status"] == changed
+    with open(status_path, encoding="utf-8") as source:
+        cached = json.load(source)
+    assert cached["accounts"] == changed["accounts"] and "notification" not in cached
     subscriber.sendall(b'{"type":"action","requestId":"socket-action","action":"open","messageId":321}\n')
     header = host.stdout.read(4)
     size = struct.unpack("<I", header)[0]

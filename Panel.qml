@@ -3,6 +3,7 @@ import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
 
@@ -21,6 +22,7 @@ Panel {
   property bool actionPending: false
   property bool restartPending: false
   property bool socketOnline: false
+  property int reconnectDelay: 2000
   property var expandedAccounts: ({})
   readonly property string lang: Model.localeCode("thunderbird", "", snapshot.thunderbirdLanguage)
   readonly property int unreadCount: Number(snapshot.unreadTotal || 0)
@@ -30,7 +32,7 @@ Panel {
   readonly property var bridgeSocket: bridgeSocketLoader.item
   readonly property bool bridgeConnected: socketOnline && bridgeSocket !== null
   readonly property bool bridgeActive: bridgeConnected && snapshot.connected === true
-  readonly property color bridgeColor: bridgeActive ? "#6dca76" : Color.urgent
+  readonly property color bridgeColor: bridgeActive ? "#6dca76" : Commons.Color.urgent
 
   function tr(key) { return Model.text(lang, key) }
   function persistSettings(values) {
@@ -62,7 +64,10 @@ Panel {
     socketCreateTimer.restart()
   }
   function refresh() {
-    if (!bridgeConnected) recreateSocket()
+    if (!bridgeConnected) {
+      reconnectDelay = 2000
+      recreateSocket()
+    }
   }
   function restartBridge() {
     if (restartPending || !bridgeConnected) return
@@ -131,6 +136,7 @@ Panel {
         onConnectedChanged: {
           if (connected) {
             root.socketOnline = true
+            root.reconnectDelay = 2000
             root.restartPending = false
             write('{"type":"subscribe"}\n')
             flush()
@@ -145,10 +151,13 @@ Panel {
   }
   Timer {
     id: reconnectTimer
-    interval: 2000
+    interval: root.reconnectDelay
     repeat: true
     running: !root.socketOnline
-    onTriggered: root.recreateSocket()
+    onTriggered: {
+      root.reconnectDelay = Math.min(30000, root.reconnectDelay * 2)
+      root.recreateSocket()
+    }
   }
   Timer { id: socketCreateTimer; interval: 1; repeat: false; onTriggered: bridgeSocketLoader.active = true }
 
@@ -194,8 +203,8 @@ Panel {
               height: width
               iconText: "󰇮"
               tooltipText: root.tr("restartBridge")
-              foreground: Color.accent
-              accent: Color.accent
+              foreground: Commons.Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar.fontFamily
               iconSize: Style.font.body
               horizontalPadding: 0
@@ -205,7 +214,7 @@ Panel {
 
               Text {
                 text: "↻"
-                color: Color.accent
+                color: Commons.Color.accent
                 font.family: root.bar.fontFamily
                 font.pixelSize: Style.font.bodySmall
                 anchors.right: parent.right
@@ -253,7 +262,7 @@ Panel {
               value: root.privacyMode
               foreground: root.bar.foreground
               background: "transparent"
-              accent: Color.accent
+              accent: Commons.Color.accent
               fontFamily: root.bar.fontFamily
               fontSize: Style.font.caption
               focusable: false
@@ -266,7 +275,7 @@ Panel {
         Rectangle {
           width: parent.width
           height: 1
-          color: Qt.rgba(Color.accent.r, Color.accent.g, Color.accent.b, 0.55)
+          color: Qt.rgba(Commons.Color.accent.r, Commons.Color.accent.g, Commons.Color.accent.b, 0.55)
         }
 
         Text {
@@ -298,15 +307,15 @@ Panel {
             Rectangle {
               width: parent.width
               height: Style.space(34)
-              color: accountTap.containsMouse ? Style.hoverFillFor(root.bar.foreground, Color.accent) : "transparent"
+              color: accountTap.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
               radius: Style.cornerRadius
               Item {
                 anchors.fill: parent
                 anchors.leftMargin: Style.space(8)
                 anchors.rightMargin: Style.space(8)
                 Text { id: expandIcon; text: root.accountExpanded(modelData, index) ? "" : ""; color: root.bar.foreground; font.family: root.bar.fontFamily; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter }
-                Text { id: envelopeIcon; text: "󰇮"; color: Color.accent; font.family: root.bar.fontFamily; anchors.left: expandIcon.right; anchors.leftMargin: Style.space(8); anchors.verticalCenter: parent.verticalCenter }
-                Text { id: badge; width: Math.max(Style.space(26), implicitWidth + Style.space(8)); height: Style.space(20); text: String(modelData.unreadCount || 0); textFormat: Text.PlainText; color: Color.accent; font.family: root.bar.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; Rectangle { anchors.fill: parent; z: -1; radius: height / 2; color: "transparent"; border.color: Color.accent; border.width: 1 } }
+                Text { id: envelopeIcon; text: "󰇮"; color: Commons.Color.accent; font.family: root.bar.fontFamily; anchors.left: expandIcon.right; anchors.leftMargin: Style.space(8); anchors.verticalCenter: parent.verticalCenter }
+                Text { id: badge; width: Math.max(Style.space(26), implicitWidth + Style.space(8)); height: Style.space(20); text: String(modelData.unreadCount || 0); textFormat: Text.PlainText; color: Commons.Color.accent; font.family: root.bar.fontFamily; font.pixelSize: Style.font.caption; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; Rectangle { anchors.fill: parent; z: -1; radius: height / 2; color: "transparent"; border.color: Commons.Color.accent; border.width: 1 } }
                 Text { text: modelData.email || modelData.name; textFormat: Text.PlainText; color: root.bar.foreground; font.family: root.bar.fontFamily; font.pixelSize: Style.font.body; font.bold: true; anchors.left: envelopeIcon.right; anchors.leftMargin: Style.space(8); anchors.right: badge.left; anchors.rightMargin: Style.space(8); anchors.verticalCenter: parent.verticalCenter; elide: Text.ElideRight }
               }
               MouseArea { id: accountTap; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.toggleAccount(index) }
@@ -322,7 +331,7 @@ Panel {
                 x: Style.space(8)
                 height: Style.space(51)
                 radius: Style.cornerRadius
-                color: messageHover.hovered ? Style.hoverFillFor(root.bar.foreground, Color.accent) : "transparent"
+                color: messageHover.hovered ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
                 Item {
                   anchors.fill: parent
                   anchors.leftMargin: Style.space(8)
@@ -374,7 +383,7 @@ Panel {
                         iconText: modelData.icon
                         tooltipText: modelData.tip
                         foreground: root.bar.foreground
-                        accent: Color.accent
+                        accent: Commons.Color.accent
                         fontFamily: root.bar.fontFamily
                         iconSize: Style.font.body
                         horizontalPadding: 0

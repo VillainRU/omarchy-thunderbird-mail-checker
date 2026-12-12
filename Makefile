@@ -11,6 +11,7 @@ xpi:
 check:
 	python -m json.tool manifest.json >/dev/null
 	python -m json.tool thunderbird/manifest.webextension.json >/dev/null
+	python tests/check-xpi.py
 	node --check thunderbird/background.js
 	node tests/background-test.js
 	node tests/panel-reconnect-test.js

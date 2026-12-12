@@ -1,5 +1,6 @@
 import QtQuick
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 BarWidget {
@@ -58,7 +59,7 @@ BarWidget {
     anchors.left: button.right
     anchors.leftMargin: Style.space(2)
     anchors.verticalCenter: button.verticalCenter
-    color: Color.accent
+    color: Commons.Color.accent
     font.family: root.bar ? root.bar.fontFamily : "sans-serif"
     font.pixelSize: Style.font.body
     font.bold: true

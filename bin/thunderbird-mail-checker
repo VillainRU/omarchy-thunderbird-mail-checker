@@ -250,6 +250,7 @@ def native_host():
     subscribers = set()
     native_ready = False
     current_status = fallback_status()
+    current_status.pop("notification", None)  # Do not replay an old cached event.
     inbound = queue.Queue()
     running = True
     restarting = False
@@ -276,6 +277,20 @@ def native_host():
     def broadcast_status(status):
         for subscriber in list(subscribers):
             send_json(subscriber, {"type": "status", "status": status})
+
+    def publish_status(status):
+        nonlocal current_status
+        # Keep fresh timing and diagnostics available to `status` without
+        # syncing the disk or rebuilding the panel for metadata-only changes.
+        def panel_state(value):
+            return {k: v for k, v in value.items() if k not in ("updatedAt", "diagnostics", "notification")}
+
+        changed = panel_state(current_status) != panel_state(status)
+        current_status = status
+        if changed:
+            atomic_json(STATUS_PATH, {k: v for k, v in status.items() if k != "notification"})
+        if changed or status.get("notification"):
+            broadcast_status(status)
 
     def handle_request(client, request):
         nonlocal running, restarting
@@ -376,13 +391,10 @@ def native_host():
                     break
                 kind = message.get("type")
                 if kind == "snapshot":
-                    current_status = message.get("status", {})
-                    atomic_json(STATUS_PATH, current_status)
-                    broadcast_status(current_status)
+                    publish_status(message.get("status", {}))
                 elif kind == "error":
-                    current_status.update({"connected": True, "setupRequired": False, "lastError": message.get("error", "Unknown extension error")})
-                    atomic_json(STATUS_PATH, current_status)
-                    broadcast_status(current_status)
+                    publish_status({**current_status, "connected": True, "setupRequired": False,
+                                    "notification": None, "lastError": message.get("error", "Unknown extension error")})
                 elif kind == "ready":
                     native_ready = True
                     write_native({"type": "ready"})

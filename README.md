@@ -6,7 +6,7 @@ Unread Thunderbird mail in the Omarchy bar — fast, private, and event-driven.
 
 ![Thunderbird Mail Checker panel](preview.png)
 
-**Versions:** Omarchy plugin `0.1.24` · MailExtension `0.1.5` · Thunderbird `128+`
+**Versions:** Omarchy plugin `0.1.25` · MailExtension `0.1.6` · Thunderbird `128+`
 
 ## English
 
@@ -38,7 +38,9 @@ omarchy plugin update io.github.villainru.thunderbird-mail-checker --yes
 ~/.config/omarchy/plugins/io.github.villainru.thunderbird-mail-checker/bin/thunderbird-mail-checker status
 ```
 
-The widget reconnects every two seconds while Thunderbird is unavailable. Reinstall the XPI only when [CHANGELOG.md](CHANGELOG.md) lists a newer MailExtension version.
+**Updating to 0.1.25:** install the bundled `thunderbird/thunderbird-mail-checker.xpi` (MailExtension **0.1.6**) in Thunderbird using the steps above. Updating the Omarchy widget alone does not update the extension.
+
+While offline, the widget retries after 2, 4, 8, 16 and then every 30 seconds. Open the panel or middle-click the widget to retry immediately.
 
 ### Remove
 
@@ -77,7 +79,9 @@ omarchy plugin update io.github.villainru.thunderbird-mail-checker --yes
 ~/.config/omarchy/plugins/io.github.villainru.thunderbird-mail-checker/bin/thunderbird-mail-checker status
 ```
 
-Красный индикатор означает, что мост недоступен. Проверьте, что Thunderbird запущен и MailExtension включено; виджет продолжит попытки подключения автоматически.
+**При обновлении до 0.1.25** установите в Thunderbird файл `thunderbird/thunderbird-mail-checker.xpi` (MailExtension **0.1.6**) по инструкции выше. Обновление виджета Omarchy не обновляет расширение автоматически.
+
+Красный индикатор означает, что мост недоступен. Виджет повторяет подключение через 2, 4, 8, 16 секунд и далее каждые 30 секунд. Чтобы подключиться сразу, откройте панель или нажмите на виджет средней кнопкой мыши.
 
 ### Удаление
 
@@ -89,7 +93,7 @@ omarchy plugin remove io.github.villainru.thunderbird-mail-checker
 
 ## Architecture and privacy
 
-The MailExtension reacts to mail events and sends metadata through a native-messaging host and a user-only Unix socket. Cached panel state is mode `0600`. Actions are never queued while Thunderbird is offline.
+The MailExtension reacts to mail events and sends metadata through a native-messaging host and a user-only Unix socket. Inbox events refresh the affected previews, with a full reconciliation every ten minutes. The extension keeps at most five preview headers per Inbox between queries. The bridge writes private (`0600`) state only when the panel data changes. Live diagnostics are available through `status`; the file timestamp is not a heartbeat. Actions are never queued while Thunderbird is offline.
 
 ## Development
 

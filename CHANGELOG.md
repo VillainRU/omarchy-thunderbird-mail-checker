@@ -2,6 +2,21 @@
 
 All notable changes to Thunderbird Mail Checker are documented here.
 
+## [0.1.25] - 2026-12-12
+
+### Faster mail actions and less background work
+
+- Switch to Thunderbird as soon as it confirms opening a message, without waiting for the unread list to refresh. Opening a reply no longer forces a rescan.
+- Merge actions and related mail events into one refresh when they arrive within 400 ms. Skip moves, copies and deletions known not to affect an Inbox.
+- Reuse unchanged Inbox previews, check unread counts and reconcile all Inboxes every ten minutes. Process up to two folders at a time and keep only the five newest headers per folder across result pages.
+- Skip disk writes and panel updates when only timestamps or diagnostics change. New notifications are still delivered and are not saved to disk.
+- Back off offline retries from 2 to 30 seconds. Open the panel or middle-click the widget to reconnect immediately.
+- Use qualified Omarchy theme colors for Qt 6.12 compatibility.
+
+### Upgrade required for Thunderbird features
+
+Update the Omarchy widget and install **MailExtension 0.1.6** separately. In Thunderbird, open **Add-ons and Themes → Extensions → gear menu → Install Add-on From File** and select `thunderbird/thunderbird-mail-checker.xpi` from the updated plugin. Restart Thunderbird once. No new permissions are required.
+
 ## [0.1.24] - 2026-09-04
 
 ### Fixed

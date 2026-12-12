@@ -2,7 +2,10 @@ const HOST = "io.github.villainru.thunderbird_mail_checker";
 let port;
 let initialized = false;
 let eventId = 0;
-let sortedQuerySupport;
+const PREVIEW_LIMIT = 5;
+const FOLDER_CONCURRENCY = 2;
+let folderCache = new Map();
+const dirtyFolders = new Set();
 let snapshotRunning = false;
 let snapshotPending = false;
 let pendingNotification = null;
@@ -43,59 +46,72 @@ async function attachmentFlag(id, diagnostics) {
 function forgetAttachments(messageList) {
   for (const message of messageList && messageList.messages || []) attachmentCache.delete(message.id);
 }
-async function supportsSortedQueries() {
-  if (sortedQuerySupport !== undefined) return sortedQuerySupport;
-  try {
-    const info = await messenger.runtime.getBrowserInfo();
-    sortedQuerySupport = Number.parseInt(info.version, 10) >= 148;
-  } catch (error) {
-    sortedQuerySupport = false;
-  }
-  return sortedQuerySupport;
-}
-async function collectMessages(page, diagnostics) {
-  const messages = [];
-  while (page) {
-    diagnostics.scannedMessages += page.messages.length;
-    messages.push(...page.messages);
-    page = page.id ? await messenger.messages.continueList(page.id) : null;
-  }
-  return messages;
-}
+// messages.query supports unread filtering but not the sort options of
+// messages.list. Keep the newest five across all pages, including date ties.
 async function unreadInFolder(folder, diagnostics) {
   const info = await messenger.folders.getFolderInfo(folder);
   const unreadCount = Number(info.unreadMessageCount || 0);
-  if (!unreadCount) return { unreadCount: 0, messages: [] };
-
-  const query = { folderId: folder.id, unread: true };
-  if (await supportsSortedQueries()) {
-    try {
-      const sortedQuery = { ...query, sortType: "date", sortOrder: "descending", messagesPerPage: 5 };
-      const page = await messenger.messages.query(sortedQuery);
+  const cached = folderCache.get(folder.id);
+  if (cached && cached.unreadCount === unreadCount) {
+    diagnostics.folderCacheHits += 1;
+    return cached;
+  }
+  const messages = [];
+  if (unreadCount) {
+    let page = await messenger.messages.query({ folderId: folder.id, unread: true });
+    while (page) {
       diagnostics.scannedMessages += page.messages.length;
-      if (page.id) await messenger.messages.abortList(page.id);
-      return { unreadCount, messages: page.messages.slice(0, 5) };
-    } catch (error) {
-      if (!/Unexpected properties.*sort/i.test(String(error))) throw error;
-      sortedQuerySupport = false;
+      for (const message of page.messages) {
+        const date = Number(message.date);
+        let index = messages.length;
+        while (index && Number(messages[index - 1].date) < date) index -= 1;
+        if (index >= PREVIEW_LIMIT) continue;
+        if (messages.length === PREVIEW_LIMIT) messages.pop();
+        const { id, author, subject, flagged } = message;
+        messages.splice(index, 0, { id, author, subject, flagged, date: message.date });
+      }
+      page = page.id ? await messenger.messages.continueList(page.id) : null;
     }
   }
-  return { unreadCount, messages: await collectMessages(await messenger.messages.query(query), diagnostics) };
+  return { unreadCount, messages };
+}
+async function refreshFolders(folders, diagnostics) {
+  const next = new Map();
+  // Wait for both queries even on failure so consecutive snapshots never overlap.
+  for (let i = 0; i < folders.length; i += FOLDER_CONCURRENCY) {
+    const batch = folders.slice(i, i + FOLDER_CONCURRENCY);
+    const results = await Promise.allSettled(batch.map(folder => unreadInFolder(folder, diagnostics)));
+    results.forEach((result, index) => {
+      if (result.status === "rejected") throw result.reason;
+      next.set(batch[index].id, result.value);
+    });
+  }
+  folderCache = next;
 }
 async function snapshot(notification) {
   const startedAt = Date.now();
-  const diagnostics = { scannedMessages: 0, attachmentLookups: 0, attachmentCacheHits: 0 };
+  const diagnostics = { scannedMessages: 0, folderCacheHits: 0, attachmentLookups: 0, attachmentCacheHits: 0 };
+  // Take invalidations before awaiting anything. Events during a query belong
+  // to the next pass, even if the unread count stays the same.
+  if (dirtyFolders.has(null)) folderCache.clear();
+  else for (const id of dirtyFolders) folderCache.delete(id);
+  dirtyFolders.clear();
   const accounts = await messenger.accounts.list(true);
+  const groups = accounts.map(account => {
+    const folders = [];
+    inboxes(account.folders, folders);
+    return { account, folders };
+  });
+  await refreshFolders(groups.flatMap(group => group.folders), diagnostics);
   const visible = [];
   let total = 0;
-  for (const account of accounts) {
-    const folders = []; inboxes(account.folders, folders);
-    const folderResults = await Promise.all(folders.map(folder => unreadInFolder(folder, diagnostics)));
+  for (const { account, folders } of groups) {
+    const folderResults = folders.map(folder => folderCache.get(folder.id));
     const unreadCount = folderResults.reduce((sum, result) => sum + result.unreadCount, 0);
     if (!unreadCount) continue;
     const unread = folderResults.flatMap(result => result.messages);
     unread.sort((a, b) => Number(b.date) - Number(a.date));
-    const preview = await Promise.all(unread.slice(0, 5).map(async message => ({
+    const preview = await Promise.all(unread.slice(0, PREVIEW_LIMIT).map(async message => ({
       id: message.id, author: message.author, subject: message.subject, date: message.date,
       flagged: Boolean(message.flagged), hasAttachments: await attachmentFlag(message.id, diagnostics)
     })));
@@ -147,27 +163,28 @@ async function drainSnapshots() {
     if (snapshotPending) drainSnapshots();
   }
 }
-function requestSnapshot(notification) {
+function requestSnapshot(notification, full = true) {
+  if (full) dirtyFolders.add(null);
   snapshotPending = true;
   pendingNotification = mergeNotification(pendingNotification, notification);
   const result = new Promise((resolve, reject) => pendingWaiters.push({ resolve, reject }));
   drainSnapshots();
   return result;
 }
-function scheduleSnapshot(notification) {
+function scheduleSnapshot(notification, folderIds) {
+  for (const id of folderIds) dirtyFolders.add(id || null);
   scheduledNotification = mergeNotification(scheduledNotification, notification);
   if (scheduledRefresh) clearTimeout(scheduledRefresh);
   scheduledRefresh = setTimeout(() => {
     const nextNotification = scheduledNotification;
     scheduledNotification = null;
     scheduledRefresh = null;
-    requestSnapshot(nextNotification).catch(reportError);
+    return requestSnapshot(nextNotification, false).catch(reportError);
   }, 400);
 }
 async function folderFor(messageId, type) {
   const message = await messenger.messages.get(messageId);
   const account = (await messenger.accounts.list(true)).find(value => value.id === message.folder.accountId);
-  const all = []; inboxes(account ? account.folders : [], all);
   const walk = folders => { for (const folder of folders || []) { if (folder.type === type) return folder; const found = walk(folder.subFolders); if (found) return found; } return null; };
   return walk(account ? account.folders : []);
 }
@@ -184,6 +201,12 @@ async function perform(request) {
   }
   throw new Error("Unsupported action");
 }
+function actionFolder(id) {
+  for (const [folderId, result] of folderCache) {
+    if (result.messages.some(message => message.id === id)) return folderId;
+  }
+  return null; // A CLI action may target a message outside the preview.
+}
 function connect() {
   port = messenger.runtime.connectNative(HOST);
   port.onMessage.addListener(async request => {
@@ -194,8 +217,14 @@ function connect() {
       return;
     }
     if (request.type !== "action") return;
-    try { await perform(request); await requestSnapshot(null); post({ type: "action-result", requestId: request.requestId, ok: true }); }
-    catch (error) { post({ type: "action-result", requestId: request.requestId, ok: false, error: String(error.message || error) }); }
+    const folderId = actionFolder(request.messageId);
+    try {
+      await perform(request);
+      // Focus the window immediately. A later refresh failure must not turn a
+      // successful operation into a failed action or cause a duplicate retry.
+      post({ type: "action-result", requestId: request.requestId, ok: true });
+      if (request.action !== "reply") scheduleSnapshot(null, [folderId]);
+    } catch (error) { post({ type: "action-result", requestId: request.requestId, ok: false, error: String(error.message || error) }); }
   });
   port.onDisconnect.addListener(() => setTimeout(connect, 5000));
   post({ type: "ready" });
@@ -203,20 +232,27 @@ function connect() {
 messenger.messages.onNewMailReceived.addListener(async (folder, messages) => {
   if (folder.type !== "inbox") return;
   const first = messages.messages && messages.messages[0];
-  scheduleSnapshot({ eventId: ++eventId, count: (messages.messages || []).length, first: first ? { author: first.author, subject: first.subject } : null });
+  scheduleSnapshot({ eventId: ++eventId, count: (messages.messages || []).length, first: first ? { author: first.author, subject: first.subject } : null }, [folder.id]);
 }, false);
 messenger.messages.onUpdated.addListener((message, changed) => {
-  if (message.folder && message.folder.type === "inbox" && ("read" in changed || "flagged" in changed)) scheduleSnapshot(null);
+  if (!("read" in changed || "flagged" in changed)) return;
+  if (!message.folder?.type || message.folder.type === "inbox") scheduleSnapshot(null, [message.folder?.id]);
 });
-messenger.messages.onMoved.addListener((originalMessages, movedMessages) => {
-  forgetAttachments(originalMessages);
-  forgetAttachments(movedMessages);
-  scheduleSnapshot(null);
-});
-messenger.messages.onDeleted.addListener(messages => {
-  forgetAttachments(messages);
-  scheduleSnapshot(null);
-});
-if (messenger.messages.onCopied) messenger.messages.onCopied.addListener(() => scheduleSnapshot(null));
+function foldersChanged(...lists) {
+  const ids = new Set();
+  for (const list of lists) {
+    forgetAttachments(list);
+    // Missing headers and partial batches cannot rule out an Inbox change.
+    if (list?.id || !list?.messages?.length) ids.add(null);
+    for (const message of list?.messages || []) {
+      if (!message.folder?.type) ids.add(null);
+      else if (message.folder.type === "inbox") ids.add(message.folder.id);
+    }
+  }
+  if (ids.size) scheduleSnapshot(null, ids);
+}
+messenger.messages.onMoved.addListener((original, moved) => foldersChanged(original, moved));
+messenger.messages.onDeleted.addListener(messages => foldersChanged(messages));
+if (messenger.messages.onCopied) messenger.messages.onCopied.addListener((original, copies) => foldersChanged(copies));
 setInterval(() => requestSnapshot(null).catch(reportError), 600000);
 connect();
