@@ -2,6 +2,15 @@
 
 All notable changes to Thunderbird Mail Checker are documented here.
 
+## [0.2.0] - 2026-12-12
+
+### Redesigned mail panel
+
+- Combine the envelope and unread count into a single bar button. Dim the button when Thunderbird disconnects.
+- Show sender initials, message times or dates, and attachment and star indicators in a compact account list.
+- Keep the header and notification privacy controls visible while scrolling. Hover over a message to reply, delete or mark it as spam.
+- Refresh the marketplace preview using fictional English messages. The companion extension remains at 0.1.6.
+
 ## [0.1.25] - 2026-12-12
 
 ### Faster mail actions and less background work

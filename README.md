@@ -6,14 +6,14 @@ Unread Thunderbird mail in the Omarchy bar — fast, private, and event-driven.
 
 ![Thunderbird Mail Checker panel](preview.png)
 
-**Versions:** Omarchy plugin `0.1.25` · MailExtension `0.1.6` · Thunderbird `128+`
+Omarchy plugin `0.2.0` · MailExtension `0.1.6` · Thunderbird `128+`
 
 ## English
 
 ### Highlights
 
-- Unread totals and five recent messages per account.
-- Open, reply, delete, and mark-as-spam actions through Thunderbird APIs.
+- Expand an account to see up to five recent unread messages with sender initials, dates and attachment indicators.
+- Click a message to open it in Thunderbird. Hover to reply, move it to Trash or mark it as spam.
 - Full or privacy-friendly notifications that respect Omarchy's silence mode.
 - Automatic recovery when Thunderbird starts or its native bridge restarts.
 - No polling process, remote service, credentials, or message bodies.
@@ -21,7 +21,7 @@ Unread Thunderbird mail in the Omarchy bar — fast, private, and event-driven.
 ### Install
 
 > [!IMPORTANT]
-> The Omarchy widget and Thunderbird MailExtension are installed separately.
+> **Manual setup required.** Register the native bridge with `setup` and install the bundled Thunderbird extension separately.
 
 ```bash
 omarchy plugin add https://github.com/VillainRU/omarchy-thunderbird-mail-checker.git --enable
@@ -38,7 +38,7 @@ omarchy plugin update io.github.villainru.thunderbird-mail-checker --yes
 ~/.config/omarchy/plugins/io.github.villainru.thunderbird-mail-checker/bin/thunderbird-mail-checker status
 ```
 
-**Updating to 0.1.25:** install the bundled `thunderbird/thunderbird-mail-checker.xpi` (MailExtension **0.1.6**) in Thunderbird using the steps above. Updating the Omarchy widget alone does not update the extension.
+Version **0.2.0** uses the same MailExtension **0.1.6** as 0.1.25. If your extension is older, install the bundled XPI in Thunderbird using the steps above.
 
 While offline, the widget retries after 2, 4, 8, 16 and then every 30 seconds. Open the panel or middle-click the widget to retry immediately.
 
@@ -57,12 +57,15 @@ omarchy plugin remove io.github.villainru.thunderbird-mail-checker
 ### Возможности
 
 - Открытие письма с переходом на рабочее пространство Thunderbird.
-- Ответ, удаление и пометка как спам через штатный API Thunderbird.
+- Время, инициалы отправителя и значки вложений в списке писем. При наведении доступны ответ, удаление и пометка как спам.
 - Обычные и приватные уведомления с учётом режима тишины Omarchy.
 - Автоматическое восстановление связи после запуска или перезапуска Thunderbird.
 - Без внешних серверов, доступа к паролям и чтения содержимого писем.
 
 ### Установка
+
+> [!IMPORTANT]
+> **Требуется ручная настройка.** Зарегистрируйте локальный мост командой `setup` и отдельно установите расширение в Thunderbird.
 
 ```bash
 omarchy plugin add https://github.com/VillainRU/omarchy-thunderbird-mail-checker.git --enable
@@ -79,9 +82,9 @@ omarchy plugin update io.github.villainru.thunderbird-mail-checker --yes
 ~/.config/omarchy/plugins/io.github.villainru.thunderbird-mail-checker/bin/thunderbird-mail-checker status
 ```
 
-**При обновлении до 0.1.25** установите в Thunderbird файл `thunderbird/thunderbird-mail-checker.xpi` (MailExtension **0.1.6**) по инструкции выше. Обновление виджета Omarchy не обновляет расширение автоматически.
+Версия **0.2.0** использует то же расширение **0.1.6**, что и 0.1.25. Если у вас более старая версия расширения, установите XPI в Thunderbird по инструкции выше.
 
-Красный индикатор означает, что мост недоступен. Виджет повторяет подключение через 2, 4, 8, 16 секунд и далее каждые 30 секунд. Чтобы подключиться сразу, откройте панель или нажмите на виджет средней кнопкой мыши.
+Если связь потеряна, значок тускнеет. Виджет повторяет подключение через 2, 4, 8, 16 секунд и далее каждые 30 секунд. Чтобы подключиться сразу, откройте панель или нажмите на виджет средней кнопкой мыши.
 
 ### Удаление
 

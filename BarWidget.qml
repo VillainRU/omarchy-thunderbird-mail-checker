@@ -19,7 +19,7 @@ BarWidget {
   readonly property bool opened: panelLoader.item ? panelLoader.item.opened === true : false
   readonly property bool popoutSwitchClosing: panelLoader.item ? panelLoader.item.popoutSwitchClosing === true : false
   readonly property bool hasUnread: panelLoader.item && panelLoader.item.unreadCount > 0
-  implicitWidth: button.implicitWidth + (hasUnread ? unreadLabel.implicitWidth + Style.space(4) : 0)
+  implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
   function open() { if (panelLoader.item) panelLoader.item.open() }
@@ -39,10 +39,13 @@ BarWidget {
 
   BarIconButton {
     id: button
-    anchors.left: parent.left
-    anchors.verticalCenter: parent.verticalCenter
+    anchors.centerIn: parent
     bar: root.bar
-    text: "󰇮"
+    text: root.hasUnread ? "󰇮" : "󰇯"
+    labelText: root.hasUnread && !vertical ? String(panelLoader.item.unreadCount) : ""
+    active: root.hasUnread
+    activeColor: Commons.Color.accent
+    dimmed: !panelLoader.item || !panelLoader.item.bridgeActive
     slotSize: Style.bar.statusSlot
     tooltipText: panelLoader.item ? panelLoader.item.tooltip : "Thunderbird Mail Checker"
 
@@ -50,18 +53,5 @@ BarWidget {
       if (button === Qt.LeftButton && panelLoader.item) panelLoader.item.toggle()
       else if (button === Qt.MiddleButton && panelLoader.item) panelLoader.item.refresh()
     }
-  }
-
-  Text {
-    id: unreadLabel
-    visible: root.hasUnread
-    text: panelLoader.item ? "(" + String(panelLoader.item.unreadCount) + ")" : ""
-    anchors.left: button.right
-    anchors.leftMargin: Style.space(2)
-    anchors.verticalCenter: button.verticalCenter
-    color: Commons.Color.accent
-    font.family: root.bar ? root.bar.fontFamily : "sans-serif"
-    font.pixelSize: Style.font.body
-    font.bold: true
   }
 }

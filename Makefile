@@ -14,6 +14,7 @@ check:
 	python tests/check-xpi.py
 	node --check thunderbird/background.js
 	node tests/background-test.js
+	node tests/model-test.js
 	node tests/panel-reconnect-test.js
 	python -m py_compile bin/thunderbird-mail-checker
 	bash -n bin/native-host tests/protocol-test.sh
